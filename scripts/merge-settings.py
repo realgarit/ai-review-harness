@@ -8,6 +8,7 @@ Usage: merge-settings.py <settings.json path> <hooks dir path>
 import json
 import os
 import sys
+import tempfile
 
 
 def load_settings(path):
@@ -41,9 +42,16 @@ def main():
     ensure_entry(post_tool_use, "Task", os.path.join(hooks_dir, "mark-security-reviewed.sh"))
 
     os.makedirs(os.path.dirname(settings_path), exist_ok=True)
-    with open(settings_path, "w") as f:
-        json.dump(settings, f, indent=2)
-        f.write("\n")
+    with tempfile.NamedTemporaryFile(mode="w", dir=os.path.dirname(settings_path), delete=False) as f:
+        temporary = f.name
+        try:
+            json.dump(settings, f, indent=2)
+            f.write("\n")
+            f.close()
+            os.replace(temporary, settings_path)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
 
     print(f"Merged hooks into {settings_path}")
 

@@ -1,7 +1,6 @@
 # ai-review-harness
 
-Enforced AI + static-analysis code review, in three layers that catch
-things at different points instead of relying on one gate:
+Code review for pull requests, staged changes and local edits.
 
 1. **CI review** - every pull request gets a deterministic Semgrep scan,
    scoped to the diff, posted as a PR comment. GitHub pull requests also get
@@ -12,8 +11,7 @@ things at different points instead of relying on one gate:
    `security-reviewer`-style subagent has actually run once that session.
    Machine-level, not per-repo.
 3. **Pre-commit advisory hook** - a `lefthook` pre-commit step runs an AI
-   review of the staged diff before every commit. Advisory only, never
-   blocks - a fast, cheap early signal.
+   review for sensitive paths or large staged changes. Commits can proceed if the provider fails.
 
 Nothing here is tied to a specific model â€” `scripts/run-ai-review.sh` and
 `scripts/pre-commit-review.sh` are model-agnostic. Both delegate to
@@ -65,5 +63,6 @@ Semgrep scan; native Codex review is configured outside the repository. The
 Gitea Actions path is unverified against a real Gitea instance and may need
 adjustment.
 
-Contributions/issues welcome, but this is maintained on a "when I have
-time" basis, not a supported product.
+Report bugs in [GitHub Issues](https://github.com/realgarit/ai-review-harness/issues). Report exposed credentials privately through [security advisories](https://github.com/realgarit/ai-review-harness/security/advisories/new).
+
+Local AI review sends the selected diff to the configured provider under the operator’s account. Check staged content and the configured endpoint before review. CI sends scan findings to the pull request. The harness collects no usage analytics.

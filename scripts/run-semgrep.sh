@@ -1,21 +1,36 @@
 #!/usr/bin/env bash
-# scripts/run-semgrep.sh
-# Scans only the files changed in this PR (not the whole repo's existing
-# backlog) and writes semgrep.json. Requires changed-files.txt (see
-# compute-diff.sh) and a working docker daemon.
+# Keep reports outside the read-only source mount in CI.
 set -euo pipefail
-
-# Filter deleted paths before invoking Semgrep. Keep the loop successful when
-# the last changed path is deleted, because set -e otherwise aborts the
-# assignment before Semgrep can produce an empty report.
-EXISTING_FILES=$(while IFS= read -r f; do { [ -f "$f" ] && printf '%s\n' "$f"; } || true; done < changed-files.txt)
-
-if [ -z "$EXISTING_FILES" ]; then
-  echo '{"results": []}' > semgrep.json
+umask 077
+source_dir=$(cd "${SOURCE_DIR:-.}" && pwd)
+files=()
+add_file() {
+  [[ "$1" != /* && "/$1/" != */../* ]] || return 2
+  if [[ -f "$source_dir/$1" && ! -L "$source_dir/$1" ]]; then
+    files+=("./$1")
+  fi
+}
+if [[ -f changed-files.z ]]; then
+  while IFS= read -r -d '' file; do add_file "$file"; done < changed-files.z
 else
-  docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep \
-    semgrep scan --config=p/security-audit --config=p/secrets \
-    --config=p/owasp-top-ten --json --output=semgrep.json \
-    --error $EXISTING_FILES || true
-  test -f semgrep.json || echo '{"results": []}' > semgrep.json
+  while IFS= read -r file; do add_file "$file"; done < changed-files.txt
 fi
+rm -f semgrep.json
+report=$(mktemp)
+trap 'rm -f "$report"' EXIT
+if (( ${#files[@]} )); then
+  docker run --rm -v "$source_dir:/src:ro" -w /src \
+    semgrep/semgrep@sha256:6e1b04340e60e910fbb4ddbf3c857ab0918f064417ad5ac530014ccb3cf8c8f1 \
+    semgrep scan --disable-version-check --metrics=off --config=p/security-audit \
+    --config=p/secrets --config=p/owasp-top-ten --json -- "${files[@]}" > "$report"
+  python3 - "$report" <<'PY'
+import json, sys
+with open(sys.argv[1]) as stream:
+    report = json.load(stream)
+if not isinstance(report.get("results"), list) or report.get("errors"):
+    sys.exit("Semgrep returned an incomplete scan.")
+PY
+else
+  printf '{"results":[]}\n' > "$report"
+fi
+mv "$report" semgrep.json

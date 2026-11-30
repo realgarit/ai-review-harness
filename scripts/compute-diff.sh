@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# scripts/compute-diff.sh
-# Writes pr.diff and changed-files.txt for the PR's diff against BASE_REF.
-# Requires: BASE_REF env var (the PR's base branch name, e.g. "main").
+# Run in the output directory. SOURCE_DIR defaults to the current checkout.
 set -euo pipefail
-
-: "${BASE_REF:?BASE_REF env var is required}"
-
-git diff "origin/${BASE_REF}"...HEAD > pr.diff
-git diff --name-only "origin/${BASE_REF}"...HEAD > changed-files.txt
-echo "Diff has $(wc -l < pr.diff) lines, $(wc -l < changed-files.txt) files changed"
+umask 077
+source_dir=${SOURCE_DIR:-.}
+base=${BASE_SHA:-origin/${BASE_REF:?BASE_REF or BASE_SHA required}}
+base=$(git -C "$source_dir" rev-parse --verify --end-of-options "$base^{commit}")
+git -C "$source_dir" diff --no-ext-diff --no-textconv "$base"...HEAD -- > pr.diff
+git -C "$source_dir" diff --name-only -z "$base"...HEAD -- > changed-files.z
+git -C "$source_dir" diff --name-only "$base"...HEAD -- > changed-files.txt

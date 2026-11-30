@@ -92,6 +92,7 @@ check_contains "run-ai-review sends the rendered diff to Codex" \
 # mirrors a real repo-level .ai-review.conf without contacting a provider.
 CONFIG_HARNESS="$TMP/config-harness"
 mkdir -p "$CONFIG_HARNESS/scripts" "$CONFIG_HARNESS/prompts"
+cp "$ROOT/scripts/review-config.sh" "$CONFIG_HARNESS/scripts/"
 cp "$ROOT/scripts/run-ai-review.sh" "$CONFIG_HARNESS/scripts/run-ai-review.sh"
 cp "$ROOT/prompts/review-prompt.md" "$CONFIG_HARNESS/prompts/review-prompt.md"
 printf '%s\n' 'AI_MODEL=deepseek' 'OPENAI_MODEL=configured-model' > "$CONFIG_HARNESS/.ai-review.conf"
@@ -125,8 +126,10 @@ check_contains "GitHub workflow is Semgrep-only" \
   'name: semgrep-review' "$ROOT/.github/workflows/semgrep-review.yml"
 check_contains "GitHub workflow runs Semgrep" \
   'scripts/run-semgrep.sh' "$ROOT/.github/workflows/semgrep-review.yml"
-check_contains "Semgrep ignores deleted paths without aborting" \
-  '{ [ -f "$f" ] && printf' "$ROOT/scripts/run-semgrep.sh"
+mkdir "$TMP/deleted"
+printf '%s\\0' removed.txt > "$TMP/deleted/changed-files.z"
+(cd "$TMP/deleted" && bash "$ROOT/scripts/run-semgrep.sh")
+check_equal "Semgrep handles deleted paths" '{"results":[]}' "$(cat "$TMP/deleted/semgrep.json")"
 check_contains "Gitea workflow is Semgrep-only" \
   'name: semgrep-review' "$ROOT/.gitea/workflows/semgrep-review.yml"
 check_contains "repo config documents Codex as the default" \

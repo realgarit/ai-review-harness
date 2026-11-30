@@ -4,14 +4,17 @@ set -euo pipefail
 
 HOOK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/hooks/mark-security-reviewed.sh"
 SESSION="test-session-$$"
-MARKER="/tmp/claude-security-reviewed-${SESSION}"
+fixture=$(mktemp -d)
+trap 'rm -rf "$fixture"' EXIT
+mkdir -p "$fixture/.claude/reviewed"
+MARKER="$fixture/.claude/reviewed/$SESSION"
 rm -f "$MARKER"
 
 pass=0
 fail=0
 
 # 1. Non-security subagent -> no marker
-echo "{\"session_id\": \"$SESSION\", \"tool_input\": {\"subagent_type\": \"general-purpose\"}}" | bash "$HOOK"
+echo "{\"session_id\": \"$SESSION\", \"tool_input\": {\"subagent_type\": \"general-purpose\"}}" | env HOME="$fixture" bash "$HOOK"
 if [ ! -f "$MARKER" ]; then
   echo "PASS: general-purpose subagent doesn't mark reviewed"; pass=$((pass+1))
 else
@@ -19,7 +22,7 @@ else
 fi
 
 # 2. security-reviewer subagent -> marker created
-echo "{\"session_id\": \"$SESSION\", \"tool_input\": {\"subagent_type\": \"security-reviewer\"}}" | bash "$HOOK"
+echo "{\"session_id\": \"$SESSION\", \"tool_input\": {\"subagent_type\": \"security-reviewer\"}}" | env HOME="$fixture" bash "$HOOK"
 if [ -f "$MARKER" ]; then
   echo "PASS: security-reviewer subagent marks reviewed"; pass=$((pass+1))
 else
