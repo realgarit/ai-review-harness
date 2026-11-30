@@ -29,11 +29,12 @@ This checklist is everything else, done once per repo.
    and [Codex authentication documentation](https://learn.chatgpt.com/docs/auth)
    for the current setup.
 
-3. On GitHub, the workflow's `docker run semgrep/semgrep` step needs
+3. Require the GitHub Actions `review` status check on the default branch. This harness also requires its own `tests` job. Confirm the owner receives workflow failure notifications in their chosen channel.
+4. On GitHub, the workflow's `docker run semgrep/semgrep` step needs
    Docker on the runner - `ubuntu-latest` GitHub-hosted runners have it
    by default. On Gitea, confirm your runner has Docker before relying
    on this step.
-4. For GitHub, open a test PR and confirm both the Semgrep comment and the
+5. For GitHub, open a test PR and confirm both the Semgrep comment and the
    native Codex review appear. Gitea users should confirm the Semgrep comment;
    native Codex review is not available through the Gitea template.
 

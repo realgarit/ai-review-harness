@@ -22,7 +22,11 @@ python3 - "$PROMPT_TEMPLATE" << 'PYEOF'
 import sys
 diff = open("pr.diff").read()
 template = open(sys.argv[1]).read()
-open("prompt.txt", "w").write(template.replace("{{DIFF}}", diff))
+from pathlib import Path
+prompt = Path("prompt.txt")
+prompt.unlink(missing_ok=True)
+with prompt.open("x") as output:
+    output.write(template.replace("{{DIFF}}", diff))
 PYEOF
 
 if [ "${RENDER_ONLY:-}" = "1" ]; then
@@ -32,9 +36,12 @@ fi
 
 MODEL_DISPATCHER="$(dirname "$0")/invoke-model.sh"
 
+rm -f -- ai-review.txt
+set -C
 status=0
 "$MODEL_DISPATCHER" < prompt.txt > ai-review.txt 2>/dev/null || status=$?
 if [[ "$status" != 0 || ! -s ai-review.txt ]]; then
+  rm -f -- ai-review.txt
   printf 'AI review unavailable. Check the local provider configuration and retry.\n' > ai-review.txt
   echo "AI review unavailable (provider exit $status)." >&2
 fi
