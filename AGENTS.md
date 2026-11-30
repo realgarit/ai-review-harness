@@ -56,3 +56,4 @@ provider-agnostic.
   only a compatibility bridge or generated mirror.
 
 - 2026-12-01 — Run scan helpers with report files outside the candidate tree in CI. Changed paths use NUL delimiters. Scanner failures must fail the check. Local provider settings are literal assignments. Copy scripts/review-config.sh with either local review entry point.
+- 2026-12-01 — CI checks out the base SHA for review scripts and the candidate separately. Reports are written to a fresh runner directory. GitHub publishes fork findings in the job summary and runs local regressions in a read-only job. The Gitea template still needs live verification.

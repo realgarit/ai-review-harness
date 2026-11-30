@@ -1,49 +1,62 @@
-# Native Codex Code Review is configured in Codex Cloud. This workflow keeps
-# the deterministic Semgrep scan in CI and never needs an AI API key.
 name: semgrep-review
 
-on:
-  pull_request:
+on: pull_request
+
+concurrency:
+  group: semgrep-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   review:
-    if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       pull-requests: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v5
+      - name: Check out trusted review scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: refs/pull/${{ github.event.pull_request.number }}/merge
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: harness
+          persist-credentials: false
+
+      - name: Check out candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: candidate
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Compute PR diff
+      - name: Scan changed files
+        id: scan
         env:
-          BASE_REF: ${{ github.event.pull_request.base.ref }}
-        run: bash scripts/compute-diff.sh
-
-      - name: Run Semgrep
-        run: bash scripts/run-semgrep.sh
-
-      - name: Format Semgrep comment
-        run: python3 scripts/format-review-comment.py semgrep.json > comment.md
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          root=$PWD
+          export SOURCE_DIR="$root/candidate"
+          cd "$(mktemp -d)"
+          echo "report=$PWD" >> "$GITHUB_OUTPUT"
+          bash "$root/harness/scripts/compute-diff.sh"
+          bash "$root/harness/scripts/run-semgrep.sh"
+          python3 -I "$root/harness/scripts/format-review-comment.py" semgrep.json > comment.md
+          cat comment.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Post PR comment
+        if: github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh pr comment "${{ github.event.pull_request.number }}" --body-file comment.md
+          REPORT: ${{ steps.scan.outputs.report }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$REPORT/comment.md"
 
-      - name: Fail check if findings exist
-        run: |
-          if ! count=$(python3 -c 'import json; print(len(json.load(open("semgrep.json")).get("results", [])))' 2>/dev/null); then
-            echo "Could not parse semgrep.json - failing check so it gets looked at."
-            exit 1
-          fi
-          echo "Semgrep findings: $count"
-          if [ "$count" -gt 0 ]; then
-            echo "Findings reported - see PR comment."
-            exit 1
-          fi
+      - name: Enforce findings
+        env:
+          REPORT: ${{ steps.scan.outputs.report }}
+        run: jq -e '.results | length == 0' "$REPORT/semgrep.json"
+
+      - name: Remove review outputs
+        if: always() && steps.scan.outputs.report != ''
+        env:
+          REPORT: ${{ steps.scan.outputs.report }}
+        run: rm -f -- "$REPORT"/{pr.diff,changed-files.txt,changed-files.z,semgrep.json,comment.md} && rmdir -- "$REPORT"

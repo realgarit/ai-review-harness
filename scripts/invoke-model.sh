@@ -27,8 +27,30 @@ if (( $(wc -c < "$prompt") > 262144 )); then
   exit 1
 fi
 exec < "$prompt"
+# Atomic reservations share one allowance across concurrent local processes.
+reserve_review() {
+  python3 - <<'PY'
+from pathlib import Path
+import os, sys, time
+cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "ai-review-harness"
+cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+window = int(time.time()) // 600
+for marker in cache.glob("review-*-*"):
+    parts = marker.name.split("-")
+    if len(parts) == 3 and parts[1].isdigit() and int(parts[1]) < window:
+        marker.unlink(missing_ok=True)
+for slot in range(10):
+    try:
+        (cache / f"review-{window}-{slot}").touch(mode=0o600, exist_ok=False)
+        break
+    except FileExistsError:
+        continue
+else:
+    sys.exit("Local review limit reached (10 per 10-minute window).")
+PY
+}
 case "$AI_MODEL" in
-  codex) codex exec --ephemeral --sandbox read-only -; exit ;;
+  codex) reserve_review; codex exec --ephemeral --sandbox read-only -; exit ;;
   openai)
     base=https://api.openai.com/v1
     key=${OPENAI_API_KEY:?OPENAI_API_KEY required}
@@ -56,6 +78,7 @@ if (not url.hostname or url.username is not None or url.query or url.fragment or
     sys.exit("Use HTTPS for a remote provider or HTTP on loopback.")
 PY
 if [[ "$key" == *[[:cntrl:]]* ]]; then exit 1; fi
+reserve_review
 # Pass prompt and credentials through file descriptors, outside process arguments.
 jq -Rs --arg model "$model" \
   '{model:$model,messages:[{role:"user",content:.}],temperature:0.3,max_tokens:4096}' |

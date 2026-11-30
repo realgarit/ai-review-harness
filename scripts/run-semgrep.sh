@@ -12,6 +12,7 @@ add_file() {
 }
 if [[ -f changed-files.z ]]; then
   while IFS= read -r -d '' file; do add_file "$file"; done < changed-files.z
+  [[ -z "$file" ]] || { echo "Incomplete path manifest." >&2; exit 1; }
 else
   while IFS= read -r file; do add_file "$file"; done < changed-files.txt
 fi

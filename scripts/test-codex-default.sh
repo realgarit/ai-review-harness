@@ -13,6 +13,7 @@ if ! python3 -c 'pass' > /dev/null 2>&1; then
   cp "$(command -v python)" "$TMP/python3.exe"
 fi
 export PATH="$TMP:$PATH"
+export XDG_CACHE_HOME="$TMP/cache"
 export CODEX_TEST_ARGS_FILE="$TMP/args"
 export CODEX_TEST_STDIN_FILE="$TMP/stdin"
 
@@ -127,7 +128,7 @@ check_contains "GitHub workflow is Semgrep-only" \
 check_contains "GitHub workflow runs Semgrep" \
   'scripts/run-semgrep.sh' "$ROOT/.github/workflows/semgrep-review.yml"
 mkdir "$TMP/deleted"
-printf '%s\\0' removed.txt > "$TMP/deleted/changed-files.z"
+printf '%s\0' removed.txt > "$TMP/deleted/changed-files.z"
 (cd "$TMP/deleted" && bash "$ROOT/scripts/run-semgrep.sh")
 check_equal "Semgrep handles deleted paths" '{"results":[]}' "$(cat "$TMP/deleted/semgrep.json")"
 check_contains "Gitea workflow is Semgrep-only" \
