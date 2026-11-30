@@ -57,3 +57,5 @@ provider-agnostic.
 
 - 2026-12-01 — Run scan helpers with report files outside the candidate tree in CI. Changed paths use NUL delimiters. Scanner failures must fail the check. Local provider settings are literal assignments. Copy scripts/review-config.sh with either local review entry point.
 - 2026-12-01 — CI checks out the base SHA for review scripts and the candidate separately. Reports are written to a fresh runner directory. GitHub publishes fork findings in the job summary and runs local regressions in a read-only job. The Gitea template still needs live verification.
+
+- 2026-12-01 — GitHub main requires the Actions review and tests checks, including for administrators. Secret scanning, push protection, private vulnerability reporting and approval for all external fork contributors were enabled and read back. Owner alert delivery and provider billing limits still require account-level evidence.

@@ -103,7 +103,7 @@ if kill -0 "$MODEL_PID" 2>/dev/null; then
   kill -KILL -"$MODEL_PID" 2>/dev/null || true
 fi
 kill "$SLEEP_PID" 2>/dev/null || true
-wait "$MODEL_PID" 2>/dev/null || true
+wait "$MODEL_PID" 2>/dev/null || echo "AI review unavailable. Check provider settings and local review limits." >&2
 wait "$SLEEP_PID" 2>/dev/null || true
 
 echo "(advisory only - commit proceeds regardless. Set SKIP_REVIEW=1 to skip.)"
