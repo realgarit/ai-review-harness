@@ -12,6 +12,9 @@ This checklist is everything else, done once per repo.
    - `scripts/compute-diff.sh`
    - `scripts/run-semgrep.sh`
    - `scripts/format-review-comment.py`
+   Land the three scripts on the target branch before enabling the workflow. CI runs
+   the target branch’s scripts against the candidate checkout. On GitHub, fork PRs
+   receive their report in the job summary. Same-repository PRs also receive a comment.
 2. On GitHub, install the ChatGPT Codex Connector for the repository and
    enable native Code Review in Codex settings. Use the personal setting
    `Auto review: on` and `Review trigger: On PR open` when the review should
@@ -54,6 +57,16 @@ focus on. The shipped pattern assumes a Next.js + Prisma + Stripe stack
 (auth/session/stripe files, Prisma schema/migrations, webhook and
 dynamic-route API handlers) - adjust for your own stack's sensitive
 surface (e.g. a different ORM, a different payment provider, or none).
+
+## Cost controls
+
+The local dispatcher accepts 256 KiB per review and reserves at most ten calls per
+ten-minute clock window per OS user. API completions have a 4,096-token output limit.
+Failed provider calls consume a reservation. These limits apply to this dispatcher.
+Configure account-level spending controls separately for each provider and GitHub
+billing. Native Codex review uses the connected account’s own credit settings.
+Use an HTTPS endpoint for remote compatible providers and keep its key scoped to
+that endpoint. Review repository settings and hook changes before running local tools.
 
 ## Rollback
 

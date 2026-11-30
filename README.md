@@ -65,4 +65,4 @@ adjustment.
 
 Report bugs in [GitHub Issues](https://github.com/realgarit/ai-review-harness/issues). Report exposed credentials privately through [security advisories](https://github.com/realgarit/ai-review-harness/security/advisories/new).
 
-Local AI review sends the selected diff to the configured provider under the operator’s account. Check staged content and the configured endpoint before review. CI sends scan findings to the pull request. The harness collects no usage analytics.
+Local AI review sends the selected diff to the configured provider under the operatorâ€™s account. Check staged content and the configured endpoint before review. CI sends scan findings to the pull request. The harness collects no usage analytics.
