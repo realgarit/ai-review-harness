@@ -5,36 +5,17 @@
 # scripts/invoke-model.sh for provider dispatch.
 set -euo pipefail
 
-# Source repo-level config if it exists.
-CONFIG_FILE="$(dirname "$0")/../.ai-review.conf"
-[ -f "$CONFIG_FILE" ] && . "$CONFIG_FILE"
-# Keep values loaded from .ai-review.conf visible to invoke-model.sh. Bash
-# variables created by sourcing a file are otherwise shell-local.
-AI_MODEL="${AI_MODEL:-codex}"
-export AI_MODEL OPENAI_MODEL DEEPSEEK_MODEL MOONSHOT_MODEL \
-  OPENAI_COMPAT_BASE_URL OPENAI_COMPAT_MODEL
-
-set -m # job control: gives process group isolation for timeout kills.
-       # timeout can kill it AND any children it spawns, not just the
-       # single top-level PID (see the kill -TERM/-KILL calls below).
-       # Monitor mode can print "[1]+ Terminated" job-status noise to
-       # stderr in an interactive shell, but that notification is tied
-       # to the interactive prompt-display loop - verified empirically
-       # in this non-interactive script context (bash script.sh, no
-       # prompt loop) that killing the backgrounded job produces none.
-
 PROMPT_FILE=""
-# This script must never cause the commit itself to fail, no matter what
-# goes wrong inside (a full /tmp, `git diff` erroring, a kill racing a
-# process exit, anything under `set -e`). This trap is the single source
-# of truth for that guarantee - it runs on every exit path, including an
-# unhandled `set -e` early exit from any command below, and forces 0.
 trap 'rm -f "${PROMPT_FILE:-}"; exit 0' EXIT
-
-if [ -n "${SKIP_REVIEW:-}" ]; then
+if [[ -n "${SKIP_REVIEW:-}" ]]; then
   echo "SKIP_REVIEW set, skipping AI review."
   exit 0
 fi
+source "$(dirname "$0")/review-config.sh"
+AI_MODEL="${AI_MODEL:-codex}"
+export AI_MODEL OPENAI_MODEL DEEPSEEK_MODEL MOONSHOT_MODEL \
+  OPENAI_COMPAT_BASE_URL OPENAI_COMPAT_MODEL
+set -m # Signal the provider process group on timeout.
 
 DIFF=$(git diff --cached)
 if [ -z "$DIFF" ]; then
@@ -44,7 +25,7 @@ fi
 CHANGED_FILES=$(git diff --cached --name-only)
 SENSITIVE_PATTERN='(prisma/schema\.prisma$|prisma/migrations/|(^|/)(auth|session|stripe)(/|[^/]*\.(ts|tsx|js)$)|middleware\.ts$|/api/.*webhook|/webhook|/api/.*\[[^/]+\])'
 DIFF_LINES=$(echo "$DIFF" | wc -l | tr -d ' ')
-SIZE_THRESHOLD=400
+SIZE_THRESHOLD="${SIZE_THRESHOLD:-400}"
 
 IS_SENSITIVE=false
 if echo "$CHANGED_FILES" | grep -qiE "$SENSITIVE_PATTERN"; then
@@ -85,7 +66,7 @@ PROMPT_FILE=$(mktemp)
 printf '%s' "$PROMPT" > "$PROMPT_FILE"
 
 MODEL_DISPATCHER="$(dirname "$0")/invoke-model.sh"
-"$MODEL_DISPATCHER" < "$PROMPT_FILE" &
+"$MODEL_DISPATCHER" < "$PROMPT_FILE" 2>/dev/null &
 MODEL_PID=$!
 sleep "$REVIEW_TIMEOUT_SECS" &
 SLEEP_PID=$!

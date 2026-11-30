@@ -17,144 +17,49 @@ set -euo pipefail
 
 AI_MODEL="${AI_MODEL:-codex}"
 
-# --- Provider: openai (OpenAI API, API-key auth) ---
-invoke_openai() {
-  # Reads OPENAI_API_KEY and OPENAI_MODEL from env.
-  : "${OPENAI_API_KEY:?OPENAI_API_KEY is required for the openai provider}"
-  local model="${OPENAI_MODEL:-gpt-4o}"
-  local prompt
-  prompt=$(cat)
-
-  # Build JSON payload with jq for safe escaping
-  local payload
-  payload=$(jq -n \
-    --arg model "$model" \
-    --arg content "$prompt" \
-    '{
-      model: $model,
-      messages: [{role: "user", content: $content}],
-      temperature: 0.3,
-      max_tokens: 4096
-    }')
-
-  local response
-  response=$(curl -sf -X POST "https://api.openai.com/v1/chat/completions" \
-    -H "Authorization: Bearer $OPENAI_API_KEY" \
-    -H "Content-Type: application/json" \
-    -d "$payload") || {
-    echo "OpenAI API request failed" >&2
-    return 1
-  }
-
-  # Extract content from response
-  echo "$response" | jq -r '.choices[0].message.content // empty'
-}
-
-# --- Provider: codex (OpenAI Codex CLI, ChatGPT/API authentication) ---
-invoke_codex() {
-  # Local runs reuse the ChatGPT session from `codex login`; CI can provide
-  # CODEX_API_KEY for explicit API-key authentication. Reviews never need to
-  # edit the checkout or persist a session rollout file.
-  codex exec --ephemeral --sandbox read-only -
-}
-
-# --- Provider: deepseek (DeepSeek API, OpenAI-compatible) ---
-invoke_deepseek() {
-  # Reads DEEPSEEK_API_KEY from env.
-  : "${DEEPSEEK_API_KEY:?DEEPSEEK_API_KEY is required for the deepseek provider}"
-  local model="${DEEPSEEK_MODEL:-deepseek-chat}"
-  local prompt
-  prompt=$(cat)
-
-  local payload
-  payload=$(jq -n \
-    --arg model "$model" \
-    --arg content "$prompt" \
-    '{
-      model: $model,
-      messages: [{role: "user", content: $content}],
-      temperature: 0.3,
-      max_tokens: 4096
-    }')
-
-  curl -sf -X POST "https://api.deepseek.com/chat/completions" \
-    -H "Authorization: Bearer $DEEPSEEK_API_KEY" \
-    -H "Content-Type: application/json" \
-    -d "$payload" | jq -r '.choices[0].message.content // empty'
-}
-
-# --- Provider: moonshot (Moonshot/Kimi API, OpenAI-compatible) ---
-invoke_moonshot() {
-  # Reads MOONSHOT_API_KEY from env.
-  : "${MOONSHOT_API_KEY:?MOONSHOT_API_KEY is required for the moonshot provider}"
-  local model="${MOONSHOT_MODEL:-moonshot-v1-8k}"
-  local prompt
-  prompt=$(cat)
-
-  local payload
-  payload=$(jq -n \
-    --arg model "$model" \
-    --arg content "$prompt" \
-    '{
-      model: $model,
-      messages: [{role: "user", content: $content}],
-      temperature: 0.3,
-      max_tokens: 4096
-    }')
-
-  curl -sf -X POST "https://api.moonshot.cn/v1/chat/completions" \
-    -H "Authorization: Bearer $MOONSHOT_API_KEY" \
-    -H "Content-Type: application/json" \
-    -d "$payload" | jq -r '.choices[0].message.content // empty'
-}
-
-# --- Provider: openai-compat (generic OpenAI-compatible endpoint) ---
-invoke_openai_compat() {
-  # Reads OPENAI_COMPAT_BASE_URL, OPENAI_COMPAT_API_KEY, and
-  # OPENAI_COMPAT_MODEL from env. Works with any OpenAI-compatible API
-  # (Ollama, vLLM, LiteLLM, local models, Azure OpenAI, etc.).
-  : "${OPENAI_COMPAT_BASE_URL:?OPENAI_COMPAT_BASE_URL is required for the openai-compat provider}"
-  : "${OPENAI_COMPAT_API_KEY:?OPENAI_COMPAT_API_KEY is required for the openai-compat provider}"
-  local model="${OPENAI_COMPAT_MODEL:-gpt-4o}"
-  local prompt
-  prompt=$(cat)
-
-  local payload
-  payload=$(jq -n \
-    --arg model "$model" \
-    --arg content "$prompt" \
-    '{
-      model: $model,
-      messages: [{role: "user", content: $content}],
-      temperature: 0.3,
-      max_tokens: 4096
-    }')
-
-  curl -sf -X POST "${OPENAI_COMPAT_BASE_URL%/}/chat/completions" \
-    -H "Authorization: Bearer $OPENAI_COMPAT_API_KEY" \
-    -H "Content-Type: application/json" \
-    -d "$payload" | jq -r '.choices[0].message.content // empty'
-}
-
-# --- Dispatch ---
+# Limit input before invoking any model. Keep prompts out of argv.
+umask 077
+prompt=$(mktemp)
+trap 'rm -f "$prompt"' EXIT
+head -c 262145 > "$prompt"
+if (( $(wc -c < "$prompt") > 262144 )); then
+  echo "Review input exceeds 256 KiB. Split the change and retry." >&2
+  exit 1
+fi
+exec < "$prompt"
 case "$AI_MODEL" in
+  codex) codex exec --ephemeral --sandbox read-only -; exit ;;
   openai)
-    invoke_openai
-    ;;
-  codex)
-    invoke_codex
-    ;;
+    base=https://api.openai.com/v1
+    key=${OPENAI_API_KEY:?OPENAI_API_KEY required}
+    model=${OPENAI_MODEL:-gpt-4o} ;;
   deepseek)
-    invoke_deepseek
-    ;;
+    base=https://api.deepseek.com
+    key=${DEEPSEEK_API_KEY:?DEEPSEEK_API_KEY required}
+    model=${DEEPSEEK_MODEL:-deepseek-chat} ;;
   moonshot)
-    invoke_moonshot
-    ;;
+    base=https://api.moonshot.cn/v1
+    key=${MOONSHOT_API_KEY:?MOONSHOT_API_KEY required}
+    model=${MOONSHOT_MODEL:-moonshot-v1-8k} ;;
   openai-compat)
-    invoke_openai_compat
-    ;;
-  *)
-    echo "Unknown AI_MODEL: $AI_MODEL. Supported: openai, codex, deepseek, moonshot, openai-compat" >&2
-    exit 1
-    ;;
+    base=${OPENAI_COMPAT_BASE_URL:?OPENAI_COMPAT_BASE_URL required}
+    key=${OPENAI_COMPAT_API_KEY:?OPENAI_COMPAT_API_KEY required}
+    model=${OPENAI_COMPAT_MODEL:-gpt-4o} ;;
+  *) echo "Unknown AI provider." >&2; exit 1 ;;
 esac
+python3 - "$base" <<'PY'
+from urllib.parse import urlsplit
+import sys
+url = urlsplit(sys.argv[1])
+if (not url.hostname or url.username is not None or url.query or url.fragment or
+    (url.scheme != "https" and (url.scheme != "http" or url.hostname not in {"localhost", "127.0.0.1", "::1"}))):
+    sys.exit("Use HTTPS for a remote provider or HTTP on loopback.")
+PY
+if [[ "$key" == *[[:cntrl:]]* ]]; then exit 1; fi
+# Pass prompt and credentials through file descriptors, outside process arguments.
+jq -Rs --arg model "$model" \
+  '{model:$model,messages:[{role:"user",content:.}],temperature:0.3,max_tokens:4096}' |
+  curl -q -fs --connect-timeout 10 --max-time 120 --proto '=http,https' \
+    -H @<(printf 'Authorization: Bearer %s\n' "$key") \
+    -H 'Content-Type: application/json' --data-binary @- -- "${base%/}/chat/completions" |
+  jq -er '.choices[0].message.content | select(type == "string" and length > 0)'

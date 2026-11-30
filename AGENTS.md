@@ -54,3 +54,5 @@ provider-agnostic.
 - 2026-09-16 â€” Codex-first layout sweep: repository-local shared skills use
   `.agents/skills/` as the canonical source. Any `.claude/skills/` path is
   only a compatibility bridge or generated mirror.
+
+- 2026-12-01 — Run scan helpers with report files outside the candidate tree in CI. Changed paths use NUL delimiters. Scanner failures must fail the check. Local provider settings are literal assignments. Copy scripts/review-config.sh with either local review entry point.

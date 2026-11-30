@@ -36,7 +36,7 @@ This checklist is everything else, done once per repo.
 
 ## Layer 3: pre-commit advisory hook
 
-1. Copy `scripts/pre-commit-review.sh`, `scripts/invoke-model.sh`, and
+1. Copy `scripts/pre-commit-review.sh`, `scripts/invoke-model.sh`, `scripts/review-config.sh`, and
    `lefthook.yml` into the repo. The pre-commit hook uses the dispatcher to
    run the local Codex CLI.
 2. Install [lefthook](https://github.com/evilmartians/lefthook) (`brew
@@ -54,3 +54,15 @@ focus on. The shipped pattern assumes a Next.js + Prisma + Stripe stack
 (auth/session/stripe files, Prisma schema/migrations, webhook and
 dynamic-route API handlers) - adjust for your own stack's sensitive
 surface (e.g. a different ORM, a different payment provider, or none).
+
+## Rollback
+
+Before installing, save a private copy of any existing Claude settings and both target
+hook files. Record the harness commit and the consumer repository commit.
+If review breaks, use `SKIP_REVIEW=1` for an urgent local commit. Revert the rollout
+commit through a PR, including copied scripts and workflow files in each consumer.
+For machine hooks, restore the saved files. If settings changed since installation,
+remove only the two harness hook commands from the current settings and keep other entries.
+Remove a copied hook file only if this installation created it.
+Reinstall the previously working revision if needed. Run all three README test commands,
+then open a disposable PR and verify the scan result and comment before resuming merges.

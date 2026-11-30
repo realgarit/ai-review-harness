@@ -5,9 +5,11 @@
 set -euo pipefail
 
 INPUT=$(cat)
-SUBAGENT_TYPE=$(echo "$INPUT" | jq -r '.tool_input.subagent_type // empty')
-SESSION_ID=$(echo "$INPUT" | jq -r '.session_id // empty')
+SUBAGENT_TYPE=$(printf '%s\n' "$INPUT" | jq -r '.tool_input.subagent_type // empty')
 
 if [ "$SUBAGENT_TYPE" = "security-reviewer" ]; then
-  touch "/tmp/claude-security-reviewed-${SESSION_ID}"
+  SESSION_ID=$(printf '%s\n' "$INPUT" | jq -er '.session_id | strings | select(test("^[A-Za-z0-9_-]{1,128}$"))')
+  umask 077
+  mkdir -p "$HOME/.claude/reviewed"
+  touch "$HOME/.claude/reviewed/$SESSION_ID"
 fi

@@ -7,11 +7,9 @@
 # needs its own auth env var — see scripts/invoke-model.sh for the full
 # list. This script is model-agnostic; invoke-model.sh handles dispatch.
 set -euo pipefail
+umask 077
 
-# Source repo-level config if it exists (allows overriding AI_MODEL and
-# model-specific settings without touching the scripts).
-CONFIG_FILE="$(dirname "$0")/../.ai-review.conf"
-[ -f "$CONFIG_FILE" ] && . "$CONFIG_FILE"
+source "$(dirname "$0")/review-config.sh"
 AI_MODEL="${AI_MODEL:-codex}"
 # A value assigned by a sourced config file is not exported automatically.
 # Export the dispatcher inputs explicitly so repo-level provider/model choices
@@ -34,25 +32,9 @@ fi
 
 MODEL_DISPATCHER="$(dirname "$0")/invoke-model.sh"
 
-set +e
-"$MODEL_DISPATCHER" < prompt.txt > ai-review.txt 2> ai-review-stderr.txt
-MODEL_EXIT=$?
-set -e
-
-echo "invoke-model ($AI_MODEL) exited with code $MODEL_EXIT"
-if [ -s ai-review-stderr.txt ]; then
-  echo "--- model stderr ---"
-  cat ai-review-stderr.txt
-fi
-if [ ! -s ai-review.txt ]; then
-  {
-    printf "AI review step failed (exit %d)." "$MODEL_EXIT"
-    if [ -s ai-review-stderr.txt ]; then
-      printf "\n\n```\n"
-      cat ai-review-stderr.txt
-      printf "\n```\n"
-    fi
-    printf "\nCheck the [repo secrets](https://github.com/%s/settings/secrets/actions) are configured for your chosen model (AI_MODEL=%s).\n" \
-      "${GITHUB_REPOSITORY:-OWNER/REPO}" "${AI_MODEL:-codex}"
-  } > ai-review.txt
+status=0
+"$MODEL_DISPATCHER" < prompt.txt > ai-review.txt 2>/dev/null || status=$?
+if [[ "$status" != 0 || ! -s ai-review.txt ]]; then
+  printf 'AI review unavailable. Check the local provider configuration and retry.\n' > ai-review.txt
+  echo "AI review unavailable (provider exit $status)." >&2
 fi

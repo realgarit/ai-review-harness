@@ -6,8 +6,7 @@
 set -euo pipefail
 
 INPUT=$(cat)
-FILE_PATH=$(echo "$INPUT" | jq -r '.tool_input.file_path // empty')
-SESSION_ID=$(echo "$INPUT" | jq -r '.session_id // empty')
+FILE_PATH=$(printf '%s\n' "$INPUT" | jq -r '.tool_input.file_path // empty')
 
 if [ -z "$FILE_PATH" ]; then
   exit 0
@@ -21,8 +20,8 @@ if ! echo "$FILE_PATH" | grep -qiE "$SENSITIVE_PATTERN"; then
   exit 0
 fi
 
-MARKER="/tmp/claude-security-reviewed-${SESSION_ID}"
-if [ -f "$MARKER" ]; then
+SESSION_ID=$(printf '%s\n' "$INPUT" | jq -r '.session_id | strings | select(test("^[A-Za-z0-9_-]{1,128}$"))')
+if [[ -n "$SESSION_ID" && -f "$HOME/.claude/reviewed/$SESSION_ID" ]]; then
   exit 0
 fi
 
