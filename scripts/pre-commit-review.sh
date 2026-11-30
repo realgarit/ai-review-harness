@@ -17,7 +17,7 @@ export AI_MODEL OPENAI_MODEL DEEPSEEK_MODEL MOONSHOT_MODEL \
   OPENAI_COMPAT_BASE_URL OPENAI_COMPAT_MODEL
 set -m # Signal the provider process group on timeout.
 
-DIFF=$(git diff --cached)
+DIFF=$(git diff --no-ext-diff --no-textconv --cached)
 if [ -z "$DIFF" ]; then
   exit 0
 fi
@@ -28,7 +28,7 @@ DIFF_LINES=$(echo "$DIFF" | wc -l | tr -d ' ')
 SIZE_THRESHOLD="${SIZE_THRESHOLD:-400}"
 
 IS_SENSITIVE=false
-if echo "$CHANGED_FILES" | grep -qiE "$SENSITIVE_PATTERN"; then
+if grep -qiE "$SENSITIVE_PATTERN" <<< "$CHANGED_FILES"; then
   IS_SENSITIVE=true
 fi
 

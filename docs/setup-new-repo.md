@@ -13,7 +13,7 @@ This checklist is everything else, done once per repo.
    - `scripts/run-semgrep.sh`
    - `scripts/format-review-comment.py`
    Land the three scripts on the target branch before enabling the workflow. CI runs
-   the target branch’s scripts against the candidate checkout. On GitHub, fork PRs
+   the target branchâ€™s scripts against the candidate checkout. On GitHub, fork PRs
    receive their report in the job summary. Same-repository PRs also receive a comment.
 2. On GitHub, install the ChatGPT Codex Connector for the repository and
    enable native Code Review in Codex settings. Use the personal setting
@@ -64,7 +64,7 @@ The local dispatcher accepts 256 KiB per review and reserves at most ten calls p
 ten-minute clock window per OS user. API completions have a 4,096-token output limit.
 Failed provider calls consume a reservation. These limits apply to this dispatcher.
 Configure account-level spending controls separately for each provider and GitHub
-billing. Native Codex review uses the connected account’s own credit settings.
+billing. Native Codex review uses the connected accountâ€™s own credit settings.
 Use an HTTPS endpoint for remote compatible providers and keep its key scoped to
 that endpoint. Review repository settings and hook changes before running local tools.
 
