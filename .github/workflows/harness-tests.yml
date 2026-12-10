@@ -1,6 +1,9 @@
+# Manual only since 2026-12-10: CI is hosting only (owner, 2026-12-10). Tests and checks run locally.
+# Start it from Actions (Run workflow) when you want these checks.
 name: harness-tests
 
-on: pull_request
+on:
+  workflow_dispatch:
 
 jobs:
   tests:
