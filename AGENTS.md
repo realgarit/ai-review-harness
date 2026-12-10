@@ -33,6 +33,8 @@ provider-agnostic.
 
 ## Working notes
 
+- 2026-12-10: CI is hosting only (owner's decision for all his repositories). Nothing changed in this repository's checks: the harness tests and the Semgrep review are required and take about 30 seconds together. Run the checks on your machine before a PR. CI will not catch a failing test. Dependabot merges every minor and patch update by itself now; major updates wait for a person.
+
 - 2026-10-08: Dependabot alerts/security updates are enabled. Version updates run
   weekly on Monday at 06:00 Europe/Zurich for the manifests in .github/dependabot.yml.
   Minor/patch updates are grouped, majors stay separate, and merging remains review-driven.
