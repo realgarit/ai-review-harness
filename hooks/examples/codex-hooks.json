@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "apply_patch|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash /absolute/path/to/ai-review-harness/hooks/codex-security-review-gate.sh"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash /absolute/path/to/ai-review-harness/hooks/mark-codex-security-reviewed.sh"
+          }
+        ]
+      }
+    ]
+  }
+}

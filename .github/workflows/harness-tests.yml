@@ -12,8 +12,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: |
+
+      - name: Lint shell scripts
+        run: shellcheck -S warning scripts/*.sh hooks/*.sh
+
+      - name: Lint GitHub workflows
+        run: |
+          version=1.7.12
+          archive="actionlint_${version}_linux_amd64.tar.gz"
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${version}/${archive}" -o "$tmp/$archive"
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_checksums.txt" -o "$tmp/checksums.txt"
+          (cd "$tmp" && grep "  ${archive}$" checksums.txt | sha256sum -c -)
+          tar -xzf "$tmp/$archive" -C "$tmp" actionlint
+          "$tmp/actionlint" .github/workflows/*.yml
+
+      - name: Run harness test suite
+        run: |
           bash scripts/test-security-review-gate.sh
           bash scripts/test-mark-security-reviewed.sh
           bash scripts/test-codex-default.sh
+          bash scripts/test-hook-adapters.sh
+          python3 scripts/test-format-review-comment.py
           python3 scripts/test-hardening.py

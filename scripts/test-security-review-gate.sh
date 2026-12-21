@@ -40,15 +40,34 @@ check "non-sensitive file allowed" false "$out"
 out=$(echo "{\"session_id\": \"$SESSION\", \"tool_input\": {\"file_path\": \"src/lib/auth.ts\"}}" | env HOME="$fixture" bash "$HOOK")
 check "sensitive file denied without review marker" true "$out"
 
-# 3. Sensitive file, with marker -> allowed
+# 3. Sensitive file, fresh marker -> allowed
 touch "$MARKER"
 out=$(echo "{\"session_id\": \"$SESSION\", \"tool_input\": {\"file_path\": \"src/lib/auth.ts\"}}" | env HOME="$fixture" bash "$HOOK")
-check "sensitive file allowed with review marker" false "$out"
+check "sensitive file allowed with fresh review marker" false "$out"
+
+# 4. Sensitive file, expired TTL marker -> denied
+python3 - "$MARKER" <<'PY'
+import os, sys, time
+old = time.time() - 3600
+os.utime(sys.argv[1], (old, old))
+PY
+out=$(echo "{\"session_id\": \"$SESSION\", \"tool_input\": {\"file_path\": \"src/lib/auth.ts\"}}" | env HOME="$fixture" SECURITY_REVIEW_TTL_SECS=1800 bash "$HOOK")
+check "sensitive file denied with expired review marker" true "$out"
 rm -f "$MARKER"
 
-# 4. Dynamic tenant route -> denied
+# 5. Sensitive file, marker tied to a different git HEAD -> denied
+printf 'head=%040d\n' 0 > "$MARKER"
+out=$(echo "{\"session_id\": \"$SESSION\", \"tool_input\": {\"file_path\": \"src/lib/auth.ts\"}}" | env HOME="$fixture" bash "$HOOK")
+check "sensitive file denied when marker HEAD differs" true "$out"
+rm -f "$MARKER"
+
+# 6. Dynamic tenant route -> denied
 out=$(echo "{\"session_id\": \"$SESSION\", \"tool_input\": {\"file_path\": \"src/app/api/[orgId]/route.ts\"}}" | env HOME="$fixture" bash "$HOOK")
 check "dynamic api route denied without review marker" true "$out"
+
+# 7. Custom SENSITIVE_PATTERN override -> respected
+out=$(echo "{\"session_id\": \"$SESSION\", \"tool_input\": {\"file_path\": \"infra/terraform.tf\"}}" | env HOME="$fixture" SENSITIVE_PATTERN='\.tf$' bash "$HOOK")
+check "custom SENSITIVE_PATTERN blocks matching file" true "$out"
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -16,8 +16,10 @@ provider-agnostic.
   package manager/build step.
 - Setup: machine-level hook install via `scripts/install-machine.sh`;
   per-repo CI/pre-commit setup documented in `docs/setup-new-repo.md`.
-- Tests: `scripts/test-security-review-gate.sh` and
-  `scripts/test-mark-security-reviewed.sh`.
+- Tests: `scripts/test-security-review-gate.sh`,
+  `scripts/test-mark-security-reviewed.sh`, `scripts/test-codex-default.sh`,
+  `scripts/test-hook-adapters.sh`, `scripts/test-format-review-comment.py`, and
+  `scripts/test-hardening.py`.
 - CI workflows: `.github/workflows/semgrep-review.yml` (production) and
   `.gitea/workflows/semgrep-review.yml` (unverified against a real Gitea
   instance).
@@ -30,6 +32,14 @@ provider-agnostic.
 - Shared repository skills live in `.agents/skills/` (one folder per skill with a `SKILL.md`). Codex scans this location natively. Keep any `.claude/skills/` compatibility bridge pointer-only or generated from this directory; never maintain two independent sources. New shared skills always go in `.agents/skills/`.
 - Claude-specific subagent definitions live in `.claude/agents/`. If you are not Claude Code, you may read them as role/process guidance.
 - Session continuity across tools: before ending substantial work in ANY tool (Claude Code, Codex, Copilot), record durable context — decisions made, gotchas discovered, in-progress state worth resuming — in the "Working notes" section below, or fold it into the relevant section above. This is the shared memory between agents.
+
+## Code review rules
+
+- **Security boundaries:** never weaken `scripts/invoke-model.sh` input cap (256 KiB), rate limit (10 per 10-minute window), HTTPS/loopback-only URL validation, credential passing outside `argv` (`curl -H @<(...)`), or `scripts/review-config.sh` literal-only assignment parsing (never `source` `.ai-review.conf` or allow credential-redirecting base URLs in repo config).
+- **CI trust split:** review workflows must continue checking out `base.sha` for review scripts and the candidate checkout separately, keeping report outputs outside the candidate tree and failing closed on scanner errors.
+- **Hook contracts:** keep `hooks/antigravity-security-review-gate.sh` always exiting `0` with a valid JSON `decision` (Antigravity fails open on non-zero exits); keep `hooks/codex-security-review-gate.sh` denying with exit code `2` + stderr; keep Claude Code `PostToolUse` matching `Task|Agent`.
+- **Output escaping:** `scripts/format-review-comment.py` must HTML-escape all candidate-derived fields (paths, severities, check IDs, messages) before posting to PR comments.
+- **Cross-agent files:** never duplicate `AGENTS.md` instructions into `CLAUDE.md` or `.github/copilot-instructions.md`.
 
 ## Working notes
 
@@ -62,4 +72,5 @@ provider-agnostic.
 
 - 2026-12-01 — GitHub main requires the Actions review and tests checks, including for administrators. Secret scanning, push protection, private vulnerability reporting and approval for all external fork contributors were enabled and read back. Owner alert delivery and provider billing limits still require account-level evidence.
 
-- 2026-12-21 — Updated Claude Code `PostToolUse` hook matcher from `Task` to `Task|Agent` (v2.1.63 rename), replaced retiring/retired API defaults (`gpt-4o` -> `gpt-6-luna`, `deepseek-chat` -> `deepseek-flash`, `moonshot-v1-8k` -> `kimi-k3`), synced Gitea `actions/checkout` SHA to `3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1), and listed `scripts/test-hardening.py` in README/install docs. Follow-up candidates: migrate `openai` provider to `/v1/responses`, add Codex/Antigravity `PreToolUse` adapters, centralize `SENSITIVE_PATTERN`, and ship a `.claude/agents/security-reviewer.md` template.
+- 2026-12-21 — Updated Claude Code `PostToolUse` hook matcher from `Task` to `Task|Agent` (v2.1.63 rename), replaced retiring/retired API defaults (`gpt-4o` -> `gpt-6-luna`, `deepseek-chat` -> `deepseek-flash`, `moonshot-v1-8k` -> `kimi-k3`), synced Gitea `actions/checkout` SHA to `3d3c42e5aac5ba805825da76410c181273ba90b1` (v7.0.1), and listed `scripts/test-hardening.py` in README/install docs.
+- 2026-12-21 — Full modernization pass: migrated `openai` provider to `/v1/responses` (`max_output_tokens`, no `temperature`), added `anthropic` (`/v1/messages`, `claude-sonnet-5-5`), `gemini` (`:generateContent`, `gemini-3.8-flash` via `x-goog-api-key` + model-name regex guard), `claude` CLI (`-p`), and `antigravity`/`agy` CLI (`-p`) plus optional `REVIEW_OUTPUT_SCHEMA` (`prompts/review-schema.json`). Centralized `SENSITIVE_PATTERN` into `config/sensitive-paths.regex` + `scripts/check-sensitive-path.sh`, tightened Layer 2 markers with TTL (`SECURITY_REVIEW_TTL_SECS=1800`) + `head=<sha>` (`check-review-marker.sh` / `write-review-marker.sh`), added Codex (`exit 2`, `apply_patch`) and Antigravity (always exit `0`, fail-closed JSON) hook adapters + `hooks/examples/*.json`, shipped `.claude/agents/security-reviewer.md`, added `## Code review rules` above, enhanced `format-review-comment.py` (severity sort, summary counts, escaped messages), added `shellcheck` + checksum-verified `actionlint v1.7.12` to `harness-tests.yml`, and added weekly read-only `check-semgrep-digest.yml`.
