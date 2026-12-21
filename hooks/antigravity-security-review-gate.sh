@@ -51,6 +51,9 @@ path = args.get("Path") or args.get("file_path") or ""
 conv = data.get("conversationId") or data.get("session_id") or ""
 if not isinstance(path, str):
     path = ""
+if "\n" in path or "\r" in path:
+    print("INVALID_PATH")
+    sys.exit(0)
 if not isinstance(conv, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", conv):
     conv = ""
 print("OK")
@@ -62,6 +65,9 @@ STATUS=$(printf '%s\n' "$PARSED" | sed -n '1p')
 CONV_ID=$(printf '%s\n' "$PARSED" | sed -n '2p')
 FILE_PATH=$(printf '%s\n' "$PARSED" | sed -n '3p')
 
+if [[ "$STATUS" == "INVALID_PATH" ]]; then
+  emit_deny "Security review gate rejected path containing newline characters; failing closed."
+fi
 if [[ "$STATUS" != "OK" ]]; then
   emit_deny "Security review gate could not parse hook payload; failing closed."
 fi
@@ -71,8 +77,12 @@ if [[ -z "$FILE_PATH" ]]; then
 fi
 
 if [[ -f "$CHECK_SENSITIVE" ]]; then
-  if ! bash "$CHECK_SENSITIVE" "$FILE_PATH" >/dev/null 2>&1; then
+  rc=0
+  bash "$CHECK_SENSITIVE" "$FILE_PATH" >/dev/null 2>&1 || rc=$?
+  if [[ "$rc" -eq 1 ]]; then
     emit_continue
+  elif [[ "$rc" -ne 0 ]]; then
+    emit_deny "Security review gate helper check-sensitive-path.sh failed (exit $rc); failing closed."
   fi
 else
   emit_deny "Security review gate helper check-sensitive-path.sh is missing; failing closed."
