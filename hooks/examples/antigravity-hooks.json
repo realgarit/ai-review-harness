@@ -1,0 +1,28 @@
+{
+  "ai-review-harness": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/absolute/path/to/ai-review-harness/hooks/antigravity-security-review-gate.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/absolute/path/to/ai-review-harness/hooks/antigravity-mark-security-reviewed.sh",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -14,8 +14,8 @@ AI_MODEL="${AI_MODEL:-codex}"
 # A value assigned by a sourced config file is not exported automatically.
 # Export the dispatcher inputs explicitly so repo-level provider/model choices
 # reach invoke-model.sh even when they were not already in the environment.
-export AI_MODEL OPENAI_MODEL DEEPSEEK_MODEL MOONSHOT_MODEL \
-  OPENAI_COMPAT_BASE_URL OPENAI_COMPAT_MODEL
+export AI_MODEL OPENAI_MODEL ANTHROPIC_MODEL GEMINI_MODEL DEEPSEEK_MODEL MOONSHOT_MODEL \
+  OPENAI_COMPAT_BASE_URL OPENAI_COMPAT_MODEL REVIEW_OUTPUT_SCHEMA
 
 PROMPT_TEMPLATE="$(dirname "$0")/../prompts/review-prompt.md"
 python3 - "$PROMPT_TEMPLATE" << 'PYEOF'

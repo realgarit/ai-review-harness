@@ -5,11 +5,19 @@
 # delegates to the right provider CLI or API.
 #
 # Supported AI_MODEL values:
-#   openai          OpenAI API (ChatGPT models via curl + API key)
 #   codex           OpenAI Codex CLI (ChatGPT subscription locally)
-#   deepseek        DeepSeek API (OpenAI-compatible endpoint)
-#   moonshot        Moonshot/Kimi API (OpenAI-compatible endpoint)
-#   openai-compat   Generic OpenAI-compatible endpoint (bring your own base URL)
+#   claude          Anthropic Claude Code CLI (local headless -p mode)
+#   antigravity|agy Google Antigravity CLI (local headless -p mode)
+#   openai          OpenAI Responses API (/v1/responses, API key)
+#   anthropic       Anthropic Messages API (/v1/messages, API key)
+#   gemini          Google Gemini API (:generateContent, API key)
+#   deepseek        DeepSeek API (OpenAI-compatible /chat/completions)
+#   moonshot        Moonshot/Kimi API (OpenAI-compatible /chat/completions)
+#   openai-compat   Generic OpenAI-compatible endpoint (Ollama, vLLM, Azure)
+#
+# Optional:
+#   REVIEW_OUTPUT_SCHEMA  Path to a JSON Schema file for structured output
+#                         (codex, claude, antigravity/agy CLIs).
 #
 # Reads prompt from stdin, writes review to stdout, errors to stderr.
 # Exit code reflects the underlying command's exit code.
@@ -27,6 +35,16 @@ if (( $(wc -c < "$prompt") > 262144 )); then
   exit 1
 fi
 exec < "$prompt"
+
+schema_file=""
+if [[ -n "${REVIEW_OUTPUT_SCHEMA:-}" ]]; then
+  if [[ ! -f "$REVIEW_OUTPUT_SCHEMA" || -L "$REVIEW_OUTPUT_SCHEMA" ]]; then
+    echo "REVIEW_OUTPUT_SCHEMA must be a readable regular file." >&2
+    exit 1
+  fi
+  schema_file="$REVIEW_OUTPUT_SCHEMA"
+fi
+
 # Atomic reservations share one allowance across concurrent local processes.
 reserve_review() {
   python3 - <<'PY'
@@ -49,27 +67,10 @@ else:
     sys.exit("Local review limit reached (10 per 10-minute window).")
 PY
 }
-case "$AI_MODEL" in
-  codex) reserve_review; codex exec --ephemeral --sandbox read-only -; exit ;;
-  openai)
-    base=https://api.openai.com/v1
-    key=${OPENAI_API_KEY:?OPENAI_API_KEY required}
-    model=${OPENAI_MODEL:-gpt-6-luna} ;;
-  deepseek)
-    base=https://api.deepseek.com
-    key=${DEEPSEEK_API_KEY:?DEEPSEEK_API_KEY required}
-    model=${DEEPSEEK_MODEL:-deepseek-flash} ;;
-  moonshot)
-    base=https://api.moonshot.cn/v1
-    key=${MOONSHOT_API_KEY:?MOONSHOT_API_KEY required}
-    model=${MOONSHOT_MODEL:-kimi-k3} ;;
-  openai-compat)
-    base=${OPENAI_COMPAT_BASE_URL:?OPENAI_COMPAT_BASE_URL required}
-    key=${OPENAI_COMPAT_API_KEY:?OPENAI_COMPAT_API_KEY required}
-    model=${OPENAI_COMPAT_MODEL:-gpt-6-luna} ;;
-  *) echo "Unknown AI provider." >&2; exit 1 ;;
-esac
-python3 - "$base" <<'PY'
+
+validate_base() {
+  local target_base="$1"
+  python3 - "$target_base" <<'PY'
 from urllib.parse import urlsplit
 import sys
 url = urlsplit(sys.argv[1])
@@ -77,7 +78,109 @@ if (not url.hostname or url.username is not None or url.query or url.fragment or
     (url.scheme != "https" and (url.scheme != "http" or url.hostname not in {"localhost", "127.0.0.1", "::1"}))):
     sys.exit("Use HTTPS for a remote provider or HTTP on loopback.")
 PY
-if [[ "$key" == *[[:cntrl:]]* ]]; then exit 1; fi
+}
+
+check_key() {
+  local val="$1"
+  if [[ "$val" == *[[:cntrl:]]* ]]; then
+    echo "Provider API key contains control characters." >&2
+    exit 1
+  fi
+}
+
+case "$AI_MODEL" in
+  codex)
+    reserve_review
+    if [[ -n "$schema_file" ]]; then
+      codex exec --ephemeral --sandbox read-only --output-schema "$schema_file" -
+    else
+      codex exec --ephemeral --sandbox read-only -
+    fi
+    exit ;;
+  claude)
+    reserve_review
+    if [[ -n "$schema_file" ]]; then
+      claude -p --permission-mode dontAsk --output-format json --json-schema "$(cat "$schema_file")"
+    else
+      claude -p --permission-mode dontAsk --output-format text
+    fi
+    exit ;;
+  antigravity|agy)
+    reserve_review
+    if [[ -n "$schema_file" ]]; then
+      agy -p --output-format json --json-schema "$schema_file" "Review the input provided on stdin."
+    else
+      agy -p --output-format text "Review the input provided on stdin."
+    fi
+    exit ;;
+  openai)
+    base="${OPENAI_API_BASE_URL:-https://api.openai.com/v1}"
+    key="${OPENAI_API_KEY:?OPENAI_API_KEY required}"
+    model="${OPENAI_MODEL:-gpt-6-luna}"
+    validate_base "$base"
+    check_key "$key"
+    reserve_review
+    jq -Rs --arg model "$model" \
+      '{model:$model,input:.,max_output_tokens:4096}' |
+      curl -q -fs --connect-timeout 10 --max-time 120 --proto '=http,https' \
+        -H @<(printf 'Authorization: Bearer %s\n' "$key") \
+        -H 'Content-Type: application/json' --data-binary @- -- "${base%/}/responses" |
+      jq -er '
+        if (.output_text | type == "string" and length > 0) then .output_text
+        else ([.output[]?.content[]? | select(.type == "output_text" and (.text | type == "string")) | .text] | join("\n"))
+        end | select(type == "string" and length > 0)
+      '
+    exit ;;
+  anthropic)
+    base="${ANTHROPIC_API_BASE_URL:-https://api.anthropic.com/v1}"
+    key="${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY required}"
+    model="${ANTHROPIC_MODEL:-claude-sonnet-5-5}"
+    validate_base "$base"
+    check_key "$key"
+    reserve_review
+    jq -Rs --arg model "$model" \
+      '{model:$model,max_tokens:4096,messages:[{role:"user",content:.}]}' |
+      curl -q -fs --connect-timeout 10 --max-time 120 --proto '=http,https' \
+        -H @<(printf 'x-api-key: %s\n' "$key") \
+        -H 'anthropic-version: 2023-06-01' \
+        -H 'Content-Type: application/json' --data-binary @- -- "${base%/}/messages" |
+      jq -er '[.content[]? | select(.type == "text" and (.text | type == "string")) | .text] | join("\n") | select(length > 0)'
+    exit ;;
+  gemini)
+    base="${GEMINI_API_BASE_URL:-https://generativelanguage.googleapis.com/v1beta}"
+    key="${GEMINI_API_KEY:?GEMINI_API_KEY required}"
+    model="${GEMINI_MODEL:-gemini-3.8-flash}"
+    if [[ ! "$model" =~ ^[A-Za-z0-9._-]+$ ]]; then
+      echo "Invalid Gemini model name." >&2
+      exit 1
+    fi
+    validate_base "$base"
+    check_key "$key"
+    reserve_review
+    jq -Rs \
+      '{contents:[{parts:[{text:.}]}],generationConfig:{maxOutputTokens:4096}}' |
+      curl -q -fs --connect-timeout 10 --max-time 120 --proto '=http,https' \
+        -H @<(printf 'x-goog-api-key: %s\n' "$key") \
+        -H 'Content-Type: application/json' --data-binary @- -- "${base%/}/models/${model}:generateContent" |
+      jq -er '[.candidates[0].content.parts[]? | select(.text | type == "string") | .text] | join("\n") | select(length > 0)'
+    exit ;;
+  deepseek)
+    base=https://api.deepseek.com
+    key="${DEEPSEEK_API_KEY:?DEEPSEEK_API_KEY required}"
+    model="${DEEPSEEK_MODEL:-deepseek-flash}" ;;
+  moonshot)
+    base=https://api.moonshot.cn/v1
+    key="${MOONSHOT_API_KEY:?MOONSHOT_API_KEY required}"
+    model="${MOONSHOT_MODEL:-kimi-k3}" ;;
+  openai-compat)
+    base="${OPENAI_COMPAT_BASE_URL:?OPENAI_COMPAT_BASE_URL required}"
+    key="${OPENAI_COMPAT_API_KEY:?OPENAI_COMPAT_API_KEY required}"
+    model="${OPENAI_COMPAT_MODEL:-gpt-6-luna}" ;;
+  *) echo "Unknown AI provider." >&2; exit 1 ;;
+esac
+
+validate_base "$base"
+check_key "$key"
 reserve_review
 # Pass prompt and credentials through file descriptors, outside process arguments.
 jq -Rs --arg model "$model" \

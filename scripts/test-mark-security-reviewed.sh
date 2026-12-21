@@ -21,12 +21,19 @@ else
   echo "FAIL: general-purpose subagent incorrectly marked reviewed"; fail=$((fail+1))
 fi
 
-# 2. security-reviewer subagent -> marker created
+# 2. security-reviewer subagent -> marker created with current HEAD when in git repo
 echo "{\"session_id\": \"$SESSION\", \"tool_input\": {\"subagent_type\": \"security-reviewer\"}}" | env HOME="$fixture" bash "$HOOK"
 if [ -f "$MARKER" ]; then
   echo "PASS: security-reviewer subagent marks reviewed"; pass=$((pass+1))
 else
   echo "FAIL: security-reviewer subagent did not mark reviewed"; fail=$((fail+1))
+fi
+
+expected_head=$(git rev-parse HEAD)
+if grep -Fqx "head=$expected_head" "$MARKER"; then
+  echo "PASS: marker records current git HEAD"; pass=$((pass+1))
+else
+  echo "FAIL: marker missing expected head=$expected_head (got: $(cat "$MARKER"))"; fail=$((fail+1))
 fi
 rm -f "$MARKER"
 

@@ -1,0 +1,44 @@
+name: check-semgrep-digest
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+      timezone: "Europe/Zurich"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Compare pinned Semgrep digest to upstream latest
+        run: |
+          pinned=$(grep -oE 'semgrep/semgrep@sha256:[0-9a-f]{64}' scripts/run-semgrep.sh | head -n 1 | cut -d@ -f2)
+          if [[ -z "$pinned" ]]; then
+            echo "Could not find pinned semgrep/semgrep digest in scripts/run-semgrep.sh." >&2
+            exit 1
+          fi
+          latest=$(docker buildx imagetools inspect --format '{{json .Manifest.Digest}}' semgrep/semgrep:latest | tr -d '"')
+          if [[ ! "$latest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Could not resolve latest semgrep/semgrep digest (got: $latest)." >&2
+            exit 1
+          fi
+          {
+            echo "## Semgrep image digest check"
+            echo ""
+            echo "- Pinned: \`$pinned\`"
+            echo "- Latest: \`$latest\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$pinned" != "$latest" ]]; then
+            echo "::warning::Pinned Semgrep digest ($pinned) differs from latest ($latest). Update scripts/run-semgrep.sh."
+            echo "Status: **out of date** — update \`scripts/run-semgrep.sh\`." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Status: **up to date**." >> "$GITHUB_STEP_SUMMARY"
