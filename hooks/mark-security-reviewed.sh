@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # hooks/mark-security-reviewed.sh
-# PostToolUse hook (Task). Marks this session as having run a
+# PostToolUse hook (Task|Agent). Marks this session as having run a
 # security-reviewer subagent, unblocking security-review-gate.sh.
 set -euo pipefail
 

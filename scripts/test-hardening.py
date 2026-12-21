@@ -75,6 +75,7 @@ def main():
         assert installed["custom"] is True
         for group in installed["hooks"].values():
             assert len(group) == 1 and len(group[0]["hooks"]) == 1
+        assert installed["hooks"]["PostToolUse"][0]["matcher"] == "Task|Agent"
         settings.write_bytes(backup)
         for name in ("security-review-gate.sh", "mark-security-reviewed.sh"):
             (settings.parent / "hooks" / name).unlink()

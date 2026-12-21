@@ -39,7 +39,7 @@ def main():
     ensure_entry(pre_tool_use, "Edit|Write|MultiEdit", os.path.join(hooks_dir, "security-review-gate.sh"))
 
     post_tool_use = hooks.setdefault("PostToolUse", [])
-    ensure_entry(post_tool_use, "Task", os.path.join(hooks_dir, "mark-security-reviewed.sh"))
+    ensure_entry(post_tool_use, "Task|Agent", os.path.join(hooks_dir, "mark-security-reviewed.sh"))
 
     os.makedirs(os.path.dirname(settings_path), exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", dir=os.path.dirname(settings_path), delete=False) as f:

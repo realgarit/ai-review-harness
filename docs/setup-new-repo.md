@@ -78,5 +78,5 @@ commit through a PR, including copied scripts and workflow files in each consume
 For machine hooks, restore the saved files. If settings changed since installation,
 remove only the two harness hook commands from the current settings and keep other entries.
 Remove a copied hook file only if this installation created it.
-Reinstall the previously working revision if needed. Run all three README test commands,
+Reinstall the previously working revision if needed. Run all four README test commands,
 then open a disposable PR and verify the scan result and comment before resuming merges.
