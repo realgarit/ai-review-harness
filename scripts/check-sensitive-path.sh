@@ -42,9 +42,9 @@ if [[ -z "$PATTERN" ]]; then
 fi
 
 if [[ "${1:-}" == "--stdin" ]]; then
-  tr '\\' '/' | grep -qiE "$PATTERN"
+  tr '\\' '/' | grep -qiE -e "$PATTERN"
 elif [[ $# -eq 1 ]]; then
-  printf '%s\n' "${1//\\//}" | grep -qiE "$PATTERN"
+  printf '%s\n' "${1//\\//}" | grep -qiE -e "$PATTERN"
 else
   echo "Usage: check-sensitive-path.sh <path>|--stdin" >&2
   exit 2

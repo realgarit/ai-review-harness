@@ -3,8 +3,8 @@
 # Validates a Layer 2 security-review marker file:
 #   - must exist and be a regular file (never a symlink)
 #   - age must be <= SECURITY_REVIEW_TTL_SECS (default 1800s = 30m)
-#   - if the marker records `head=<sha>` and cwd is in a git repo,
-#     current HEAD must still match <sha> so new commits re-arm the gate.
+#   - if the marker records `head=<sha>`, current HEAD must still match <sha>
+#     (fails closed if git HEAD cannot be verified) so new commits re-arm the gate.
 # Exits 0 if valid (unlocked), 1 otherwise (locked).
 set -euo pipefail
 
@@ -50,7 +50,7 @@ if content:
                 timeout=3,
             ).stdout.strip().lower()
         except Exception:
-            sys.exit(0)
+            sys.exit(1)
         if current_head != recorded_head:
             sys.exit(1)
 PY

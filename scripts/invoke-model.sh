@@ -42,6 +42,22 @@ if [[ -n "${REVIEW_OUTPUT_SCHEMA:-}" ]]; then
     echo "REVIEW_OUTPUT_SCHEMA must be a readable regular file." >&2
     exit 1
   fi
+  python3 - "$REVIEW_OUTPUT_SCHEMA" <<'PY'
+import json, os, sys
+path = sys.argv[1]
+try:
+    if os.path.getsize(path) > 65536:
+        sys.exit("REVIEW_OUTPUT_SCHEMA exceeds 65536 bytes.")
+    with open(path, "rb") as fh:
+        raw = fh.read(65537)
+    if len(raw) > 65536:
+        sys.exit("REVIEW_OUTPUT_SCHEMA exceeds 65536 bytes.")
+    data = json.loads(raw.decode("utf-8"))
+except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    sys.exit(f"REVIEW_OUTPUT_SCHEMA must be valid UTF-8 JSON: {exc}")
+if not isinstance(data, dict):
+    sys.exit("REVIEW_OUTPUT_SCHEMA must contain a JSON object.")
+PY
   schema_file="$REVIEW_OUTPUT_SCHEMA"
 fi
 
@@ -80,6 +96,18 @@ if (not url.hostname or url.username is not None or url.query or url.fragment or
 PY
 }
 
+validate_loopback_base() {
+  local target_base="$1"
+  python3 - "$target_base" <<'PY'
+from urllib.parse import urlsplit
+import sys
+url = urlsplit(sys.argv[1])
+if (not url.hostname or url.username is not None or url.password is not None or url.query or url.fragment or
+    url.scheme not in {"http", "https"} or url.hostname not in {"localhost", "127.0.0.1", "::1"}):
+    sys.exit("Official API base URL overrides must point to loopback (localhost, 127.0.0.1, or ::1).")
+PY
+}
+
 check_key() {
   local val="$1"
   if [[ "$val" == *[[:cntrl:]]* ]]; then
@@ -114,10 +142,15 @@ case "$AI_MODEL" in
     fi
     exit ;;
   openai)
-    base="${OPENAI_API_BASE_URL:-https://api.openai.com/v1}"
+    if [[ -n "${OPENAI_API_BASE_URL:-}" ]]; then
+      base="$OPENAI_API_BASE_URL"
+      validate_loopback_base "$base"
+    else
+      base="https://api.openai.com/v1"
+      validate_base "$base"
+    fi
     key="${OPENAI_API_KEY:?OPENAI_API_KEY required}"
     model="${OPENAI_MODEL:-gpt-6-luna}"
-    validate_base "$base"
     check_key "$key"
     reserve_review
     jq -Rs --arg model "$model" \
@@ -132,10 +165,15 @@ case "$AI_MODEL" in
       '
     exit ;;
   anthropic)
-    base="${ANTHROPIC_API_BASE_URL:-https://api.anthropic.com/v1}"
+    if [[ -n "${ANTHROPIC_API_BASE_URL:-}" ]]; then
+      base="$ANTHROPIC_API_BASE_URL"
+      validate_loopback_base "$base"
+    else
+      base="https://api.anthropic.com/v1"
+      validate_base "$base"
+    fi
     key="${ANTHROPIC_API_KEY:?ANTHROPIC_API_KEY required}"
     model="${ANTHROPIC_MODEL:-claude-sonnet-5-5}"
-    validate_base "$base"
     check_key "$key"
     reserve_review
     jq -Rs --arg model "$model" \
@@ -147,14 +185,19 @@ case "$AI_MODEL" in
       jq -er '[.content[]? | select(.type == "text" and (.text | type == "string")) | .text] | join("\n") | select(length > 0)'
     exit ;;
   gemini)
-    base="${GEMINI_API_BASE_URL:-https://generativelanguage.googleapis.com/v1beta}"
+    if [[ -n "${GEMINI_API_BASE_URL:-}" ]]; then
+      base="$GEMINI_API_BASE_URL"
+      validate_loopback_base "$base"
+    else
+      base="https://generativelanguage.googleapis.com/v1beta"
+      validate_base "$base"
+    fi
     key="${GEMINI_API_KEY:?GEMINI_API_KEY required}"
     model="${GEMINI_MODEL:-gemini-3.8-flash}"
     if [[ ! "$model" =~ ^[A-Za-z0-9._-]+$ ]]; then
       echo "Invalid Gemini model name." >&2
       exit 1
     fi
-    validate_base "$base"
     check_key "$key"
     reserve_review
     jq -Rs \

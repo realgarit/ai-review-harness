@@ -69,5 +69,17 @@ check "dynamic api route denied without review marker" true "$out"
 out=$(echo "{\"session_id\": \"$SESSION\", \"tool_input\": {\"file_path\": \"infra/terraform.tf\"}}" | env HOME="$fixture" SENSITIVE_PATTERN='\.tf$' bash "$HOOK")
 check "custom SENSITIVE_PATTERN blocks matching file" true "$out"
 
+# 8. Invalid regex in SENSITIVE_PATTERN -> fails closed (denied)
+out=$(echo "{\"session_id\": \"$SESSION\", \"tool_input\": {\"file_path\": \"src/foo.ts\"}}" | env HOME="$fixture" SENSITIVE_PATTERN='[' bash "$HOOK")
+check "invalid SENSITIVE_PATTERN fails closed" true "$out"
+
+# 9. Malformed JSON -> fails closed (denied)
+out=$(printf '%s' 'not-valid-json' | env HOME="$fixture" bash "$HOOK")
+check "malformed JSON fails closed" true "$out"
+
+# 10. Empty payload -> fails closed (denied)
+out=$(printf '' | env HOME="$fixture" bash "$HOOK")
+check "empty payload fails closed" true "$out"
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -119,11 +119,73 @@ def main():
             ), "review input")
             assert r_bad_schema.returncode != 0
             assert "REVIEW_OUTPUT_SCHEMA" in r_bad_schema.stderr
+
+            bad_json_schema = work / "not-json.json"
+            bad_json_schema.write_text("not json")
+            r_non_json_schema = run("invoke-model.sh", work, dict(
+                api_env, AI_MODEL="codex",
+                REVIEW_OUTPUT_SCHEMA=str(bad_json_schema)
+            ), "review input")
+            assert r_non_json_schema.returncode != 0
+            assert "REVIEW_OUTPUT_SCHEMA" in r_non_json_schema.stderr
+
+            array_schema = work / "array-schema.json"
+            array_schema.write_text("[]")
+            r_array_schema = run("invoke-model.sh", work, dict(
+                api_env, AI_MODEL="codex",
+                REVIEW_OUTPUT_SCHEMA=str(array_schema)
+            ), "review input")
+            assert r_array_schema.returncode != 0
+            assert "JSON object" in r_array_schema.stderr
+
+            oversized_schema = work / "big-schema.json"
+            oversized_schema.write_text('{"x":"' + "a" * 65536 + '"}')
+            r_big_schema = run("invoke-model.sh", work, dict(
+                api_env, AI_MODEL="codex",
+                REVIEW_OUTPUT_SCHEMA=str(oversized_schema)
+            ), "review input")
+            assert r_big_schema.returncode != 0
+            assert "65536" in r_big_schema.stderr
+
+            for model, base_var, key_var in (
+                ("openai", "OPENAI_API_BASE_URL", "OPENAI_API_KEY"),
+                ("anthropic", "ANTHROPIC_API_BASE_URL", "ANTHROPIC_API_KEY"),
+                ("gemini", "GEMINI_API_BASE_URL", "GEMINI_API_KEY"),
+            ):
+                r_remote_override = run("invoke-model.sh", work, dict(
+                    api_env, AI_MODEL=model,
+                    **{key_var: "fixture", base_var: "https://evil.example/v1"}
+                ), "review input")
+                assert r_remote_override.returncode != 0, f"{base_var} should reject remote override"
+                assert "loopback" in r_remote_override.stderr
             print("PASS openai /v1/responses, anthropic /v1/messages, gemini :generateContent, validation checks")
         finally:
             server.shutdown()
             server.server_close()
             thread.join()
+
+        cfg_root = work / "cfg"
+        cfg_scripts = cfg_root / "scripts"
+        cfg_scripts.mkdir(parents=True)
+        cfg_script = cfg_scripts / "review-config.sh"
+        cfg_script.write_bytes((ROOT / "scripts" / "review-config.sh").read_bytes())
+        cfg_file = cfg_root / ".ai-review.conf"
+        for key in ("REVIEW_OUTPUT_SCHEMA", "SENSITIVE_PATTERN_FILE"):
+            for bad_path in ("/etc/passwd", "../secret.json", r"C:\secret.json", r"..\secret.json", "a/../b"):
+                cfg_file.write_text(f"{key}={bad_path}\n")
+                r_cfg = subprocess.run(
+                    ["bash", "-c", 'source "$1"', "_", str(cfg_script)],
+                    cwd=cfg_root, env=env, text=True, capture_output=True, timeout=15
+                )
+                assert r_cfg.returncode != 0, f"{key}={bad_path} should be rejected"
+                assert key in r_cfg.stderr
+        cfg_file.write_text("REVIEW_OUTPUT_SCHEMA=prompts/review-schema.json\nSENSITIVE_PATTERN_FILE=config/my..patterns.regex\n")
+        r_cfg_ok = subprocess.run(
+            ["bash", "-c", 'source "$1"', "_", str(cfg_script)],
+            cwd=cfg_root, env=env, text=True, capture_output=True, timeout=15
+        )
+        assert r_cfg_ok.returncode == 0, r_cfg_ok.stderr
+        print("PASS review-config.sh rejects absolute and traversal paths")
 
         settings = work / ".claude/settings.json"
         settings.parent.mkdir()
