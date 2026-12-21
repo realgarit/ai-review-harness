@@ -54,19 +54,19 @@ case "$AI_MODEL" in
   openai)
     base=https://api.openai.com/v1
     key=${OPENAI_API_KEY:?OPENAI_API_KEY required}
-    model=${OPENAI_MODEL:-gpt-4o} ;;
+    model=${OPENAI_MODEL:-gpt-6-luna} ;;
   deepseek)
     base=https://api.deepseek.com
     key=${DEEPSEEK_API_KEY:?DEEPSEEK_API_KEY required}
-    model=${DEEPSEEK_MODEL:-deepseek-chat} ;;
+    model=${DEEPSEEK_MODEL:-deepseek-flash} ;;
   moonshot)
     base=https://api.moonshot.cn/v1
     key=${MOONSHOT_API_KEY:?MOONSHOT_API_KEY required}
-    model=${MOONSHOT_MODEL:-moonshot-v1-8k} ;;
+    model=${MOONSHOT_MODEL:-kimi-k3} ;;
   openai-compat)
     base=${OPENAI_COMPAT_BASE_URL:?OPENAI_COMPAT_BASE_URL required}
     key=${OPENAI_COMPAT_API_KEY:?OPENAI_COMPAT_API_KEY required}
-    model=${OPENAI_COMPAT_MODEL:-gpt-4o} ;;
+    model=${OPENAI_COMPAT_MODEL:-gpt-6-luna} ;;
   *) echo "Unknown AI provider." >&2; exit 1 ;;
 esac
 python3 - "$base" <<'PY'

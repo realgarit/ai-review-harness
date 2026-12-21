@@ -49,6 +49,7 @@ Verify it worked:
 scripts/test-security-review-gate.sh
 scripts/test-mark-security-reviewed.sh
 scripts/test-codex-default.sh
+python3 scripts/test-hardening.py
 ```
 
 **Layers 1 and 3 (once per repo):** see

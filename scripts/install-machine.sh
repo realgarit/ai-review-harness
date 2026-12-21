@@ -19,3 +19,4 @@ python3 "$HARNESS_DIR/scripts/merge-settings.py" "$CLAUDE_DIR/settings.json" "$C
 echo "Layer 2 installed. Verify with:"
 echo "  scripts/test-security-review-gate.sh"
 echo "  scripts/test-mark-security-reviewed.sh"
+echo "  python3 scripts/test-hardening.py"
