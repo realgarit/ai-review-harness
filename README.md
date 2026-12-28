@@ -49,8 +49,6 @@ for setup steps and platform-native alternatives.
 scripts/install-machine.sh
 ```
 
-A ready-to-use subagent template ships at
-[.claude/agents/security-reviewer.md](.claude/agents/security-reviewer.md).
 For **Codex CLI** and **Google Antigravity**, see the hook adapters and
 example configs under `hooks/` and `hooks/examples/` (detailed in
 [docs/setup-new-repo.md](docs/setup-new-repo.md)).
