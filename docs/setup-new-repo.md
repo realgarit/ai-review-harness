@@ -73,8 +73,8 @@ git `HEAD` SHA so committing or switching branches re-arms the gate.
 
 - **Claude Code:** run `scripts/install-machine.sh` (installs hooks + shared
   helpers into `~/.claude/hooks/` and registers `PreToolUse` `Edit|Write|MultiEdit`
-  and `PostToolUse` `Task|Agent`). Copy `.claude/agents/security-reviewer.md`
-  to `~/.claude/agents/` or the target repo.
+  and `PostToolUse` `Task|Agent`). Configure a `security-reviewer` subagent
+  in `~/.claude/agents/` or the target repo.
 - **OpenAI Codex CLI:** copy `hooks/examples/codex-hooks.json` to
   `.codex/hooks.json` (or `~/.codex/hooks.json`), replace the absolute path,
   and trust the hook with `/hooks`. Blocking uses exit code `2` + stderr.
